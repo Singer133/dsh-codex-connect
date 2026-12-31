@@ -149,52 +149,80 @@ function CodexImageLightbox({ src, alt, labels, opener, onClose }: {
   </Modal>
 }
 
-function CodexMessageImage({ attachment, load, variant, labels }: {
+function CodexMessageImage({ attachment, thumbnailSrc, load, variant, labels }: {
   attachment: ImageAttachmentRef
+  thumbnailSrc?: string | undefined
   load: CodexImageLoader
   variant: 'single' | 'tile'
   labels: CodexImageGalleryLabels
 }) {
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState(false)
+  const [thumbnailReady, setThumbnailReady] = useState(false)
+  const [thumbnailFailed, setThumbnailFailed] = useState(false)
   const [open, setOpen] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const opener = useRef<HTMLButtonElement | null>(null)
-  const retry = useCallback(() => { setAttempt(value => value + 1) }, [])
+  const hasThumbnail = thumbnailSrc !== undefined
+  const thumbnailUsable = hasThumbnail && !thumbnailFailed
+  const wantsFull = !thumbnailUsable || open
+  const displaySrc = thumbnailUsable ? thumbnailSrc : src
+  const ready = thumbnailUsable ? thumbnailReady : src !== null
+  const failed = error && displaySrc === null
+
+  useEffect(() => {
+    setThumbnailReady(false)
+    setThumbnailFailed(false)
+  }, [thumbnailSrc, attachment.attachmentId])
+
+  useEffect(() => {
+    if (!wantsFull || src !== null) return
+    let live = true
+    setError(false)
+    void load(attachment).then(url => { if (live) setSrc(url) }).catch(() => { if (live) setError(true) })
+    return () => { live = false }
+  }, [wantsFull, src, attempt, load, attachment.attachmentId, attachment.bytes, attachment.height, attachment.mediaType, attachment.name, attachment.width])
+
+  const retry = useCallback(() => {
+    setAttempt(value => value + 1)
+    setError(false)
+    setSrc(null)
+    setThumbnailReady(false)
+    setThumbnailFailed(false)
+  }, [])
   const closeLightbox = useCallback(() => { setOpen(false) }, [])
   const fit = useMemo(() => (variant === 'single' ? singleFit(attachment) : undefined), [attachment.attachmentId, attachment.height, attachment.width, variant])
 
-  useEffect(() => {
-    let live = true
-    setError(false)
-    setSrc(null)
-    void load(attachment).then(url => { if (live) setSrc(url) }).catch(() => { if (live) setError(true) })
-    return () => { live = false }
-  }, [attachment.attachmentId, attachment.bytes, attachment.height, attachment.mediaType, attachment.name, attachment.width, attempt, load])
-
   const label = attachment.name ?? labels.image
-  if (error) return <button type="button" style={errorStyle} data-variant={variant} onClick={retry}>{labels.loadFailed}</button>
+  if (failed) return <button type="button" style={errorStyle} data-variant={variant} onClick={retry}>{labels.loadFailed}</button>
   return <>
     <button
       type="button"
       ref={opener}
-      style={fit === undefined ? { ...imageFrameStyle, width: 64, height: 64 } : { ...imageFrameStyle, width: fit.width, height: fit.height }}
+      style={{ ...imageFrameStyle, position: 'relative', ...(fit === undefined ? { width: 64, height: 64 } : { width: fit.width, height: fit.height }) }}
       data-variant={variant}
       title={labels.open}
       aria-label={labels.openNamed(label)}
-      onClick={() => { if (src !== null) setOpen(true) }}
+      onClick={() => { if (displaySrc !== null) setOpen(true) }}
     >
-      {src === null
-        ? <span style={loadingStyle}>{labels.loading}</span>
-        : <img src={src} alt={label} style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover', objectPosition: fit?.objectPosition }} />}
+      {displaySrc === null ? <span style={loadingStyle}>{labels.loading}</span> : <>
+        <img
+          src={displaySrc}
+          alt={label}
+          onLoad={() => { if (thumbnailUsable) setThumbnailReady(true) }}
+          onError={() => { if (thumbnailUsable) setThumbnailFailed(true) }}
+          style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover', objectPosition: fit?.objectPosition, opacity: ready ? 1 : 0 }}
+        />
+        {ready ? null : <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none' }}><span style={loadingStyle}>{labels.loading}</span></span>}
+      </>}
     </button>
-    {open && src !== null ? <CodexImageLightbox src={src} alt={label} labels={labels.lightbox} opener={opener.current} onClose={closeLightbox} /> : null}
+    {open && displaySrc !== null ? <CodexImageLightbox src={src ?? displaySrc} alt={label} labels={labels.lightbox} opener={opener.current} onClose={closeLightbox} /> : null}
   </>
 }
 
 /** Render durable generated images without relying on rc.2 private React atoms. */
 export function CodexImageGallery({ images, load, align, labels }: {
-  images: readonly { attachment: ImageAttachmentRef }[]
+  images: readonly { attachment: ImageAttachmentRef; thumbnailSrc?: string }[]
   load: CodexImageLoader
   align: 'start' | 'end'
   labels: CodexImageGalleryLabels
@@ -202,6 +230,6 @@ export function CodexImageGallery({ images, load, align, labels }: {
   if (images.length === 0) return null
   const variant = images.length === 1 ? 'single' : 'tile'
   return <div data-testid="codex-image-gallery" data-align={align} style={{ ...galleryStyle, justifyContent: align === 'end' ? 'flex-end' : 'flex-start' }}>
-    {images.map((image, index) => <CodexMessageImage key={`${image.attachment.attachmentId}:${index}`} {...image} load={load} variant={variant} labels={labels} />)}
+    {images.map((image, index) => <CodexMessageImage key={`${image.attachment.attachmentId}:${index}`} attachment={image.attachment} thumbnailSrc={image.thumbnailSrc} load={load} variant={variant} labels={labels} />)}
   </div>
 }

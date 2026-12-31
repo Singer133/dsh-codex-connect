@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
@@ -143,6 +143,51 @@ describe('Codex image gallery', () => {
     fireEvent.click(thumbnail)
     expect(screen.getByRole('dialog', { name: labels.lightbox.dialog })).toBeTruthy()
     expect(load).toHaveBeenCalledOnce()
+  })
+
+  it('shows the thumbnail immediately and loads the full preview only when opened', async () => {
+    let finish: ((value: string) => void) | undefined
+    const load = vi.fn(() => new Promise<string>(resolve => { finish = resolve }))
+    const thumbnail = '/plugins/dsh-codex-connect/images/thumbnail?sessionId=s&attachmentId=sha256%3Agallery'
+    render(<CodexImageGallery images={[{ attachment: image, thumbnailSrc: thumbnail }]} load={load} align="start" labels={labels} />)
+
+    const cardImage = screen.getByRole('img', { name: 'gallery.png' })
+    expect(cardImage.getAttribute('src')).toBe(thumbnail)
+    expect(load).not.toHaveBeenCalled()
+    fireEvent.load(cardImage)
+    fireEvent.click(screen.getByRole('button', { name: 'Open gallery.png' }))
+    await waitFor(() => { expect(load).toHaveBeenCalledOnce() })
+    const dialog = screen.getByRole('dialog', { name: labels.lightbox.dialog })
+    expect(within(dialog).getByRole('img').getAttribute('src')).toBe(thumbnail)
+    finish?.('blob:full-preview')
+    await waitFor(() => { expect(within(dialog).getByRole('img').getAttribute('src')).toBe('blob:full-preview') })
+    expect(within(screen.getByRole('button', { name: 'Open gallery.png' })).getByRole('img').getAttribute('src')).toBe(thumbnail)
+  })
+
+  it('falls back to the full preview loader when the thumbnail request fails', async () => {
+    let finish: ((value: string) => void) | undefined
+    const load = vi.fn(() => new Promise<string>(resolve => { finish = resolve }))
+    const thumbnail = '/plugins/dsh-codex-connect/images/thumbnail?sessionId=s&attachmentId=sha256%3Agallery'
+    render(<CodexImageGallery images={[{ attachment: image, thumbnailSrc: thumbnail }]} load={load} align="start" labels={labels} />)
+
+    fireEvent.error(screen.getByRole('img', { name: 'gallery.png' }))
+    await waitFor(() => { expect(load).toHaveBeenCalledOnce() })
+    finish?.('blob:fallback-preview')
+    await waitFor(() => { expect(screen.getByRole('img', { name: 'gallery.png' }).getAttribute('src')).toBe('blob:fallback-preview') })
+    expect(screen.queryByRole('button', { name: labels.loadFailed })).toBeNull()
+  })
+
+  it('keeps the thumbnail visible when loading the full preview for the lightbox fails', async () => {
+    const load = vi.fn(async () => { throw new Error('full preview unavailable') })
+    const thumbnail = '/plugins/dsh-codex-connect/images/thumbnail?sessionId=s&attachmentId=sha256%3Agallery'
+    render(<CodexImageGallery images={[{ attachment: image, thumbnailSrc: thumbnail }]} load={load} align="start" labels={labels} />)
+
+    fireEvent.load(screen.getByRole('img', { name: 'gallery.png' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open gallery.png' }))
+    await waitFor(() => { expect(load).toHaveBeenCalledOnce() })
+    const dialog = screen.getByRole('dialog', { name: labels.lightbox.dialog })
+    expect(within(dialog).getByRole('img').getAttribute('src')).toBe(thumbnail)
+    expect(screen.queryByRole('button', { name: labels.loadFailed })).toBeNull()
   })
 
   it('ignores a late loader result after unmount', async () => {

@@ -35,7 +35,7 @@ import { resolveOpenAICodexModelCatalog } from './model-discovery.ts'
 import { parseOpenAICodexReasoningEffort } from './reasoning-contract.ts'
 import type { OpenAICodexReasoningEffort } from './reasoning-contract.ts'
 import { registerOpenAICodexModelCatalogRoute } from './model-routes.ts'
-import { registerOpenAICodexOriginalImageRoute } from './image-asset-routes.ts'
+import { registerOpenAICodexOriginalImageRoute, registerOpenAICodexThumbnailImageRoute } from './image-asset-routes.ts'
 import {
   checkForOpenAICodexUpdate,
   compareOpenAICodexVersions,
@@ -525,6 +525,7 @@ export function apply(ctx: Context, config: Config | VolatileConfig): void {
       configValue(config.oauthTimeoutMs) ?? OPENAI_CODEX_AUTHORIZATION_TIMEOUT_MS, quota)
     registerOpenAICodexProxyRoutes(webCtx, trustedOrigins, proxyManager)
     registerOpenAICodexOriginalImageRoute(webCtx, trustedOrigins, imageAssets)
+    registerOpenAICodexThumbnailImageRoute(webCtx, trustedOrigins)
   })
 
   ctx.inject(['webServer', 'connection'], webCtx => { registerAdaptiveTaskHttp(webCtx, tasks) })

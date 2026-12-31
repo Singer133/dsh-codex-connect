@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -88,6 +88,7 @@ describe('generated images outside the folded process', () => {
     const gallery = screen.getByTestId('codex-image-gallery')
     expect(gallery.closest('[hidden]')).toBeNull()
     expect(gallery.closest('[data-turn-image-results]')).not.toBeNull()
+    fireEvent.error(screen.getByRole('img', { name: preview.name ?? en.image }))
     await waitFor(() => { expect(URL.createObjectURL).toHaveBeenCalled() })
   })
 })

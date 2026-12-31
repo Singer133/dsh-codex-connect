@@ -16,7 +16,7 @@ import { imagePresentationForResult, promptForImageToolBlock, imageRequestForToo
 import type { ImageInputRef } from '../image-input-contract.ts'
 import { safeImageFailure } from '../image-error-contract.ts'
 import type { ImagePresentationMeta } from '../image-presentation.ts'
-import { openAICodexOriginalImageUrl } from '../image-assets-contract.ts'
+import { openAICodexOriginalImageUrl, openAICodexThumbnailImageUrl } from '../image-assets-contract.ts'
 import type { OpenAICodexOriginalImageRef } from '../image-assets-contract.ts'
 import type { OpenAICodexSettingsKey } from './locales.ts'
 import { CodexImageGallery } from './CodexImageGallery.tsx'
@@ -506,7 +506,10 @@ function ImageResultCard({ decoded, sessionId, load, sessionActions, galleryLabe
     decoded.images.find(image => image.preview === attachment)?.original), [decoded.images, load])
   return <ResponsiveCard
     label={t(decoded.edit === undefined ? 'completed' : 'imageEdited')}
-    visual={<><div style={header}><strong>{t(decoded.edit === undefined ? 'completed' : 'imageEdited')}</strong></div><CodexImageGallery images={decoded.images.flatMap(image => image.preview === undefined ? [] : [{ attachment: image.preview }])} load={loadPreview} align="start" labels={galleryLabels} />{decoded.images.some(image => image.previewStatus === 'unavailable') ? <span role="status" style={detail}>{t('imagePreviewUnavailable')}</span> : null}</>}
+    visual={<><div style={header}><strong>{t(decoded.edit === undefined ? 'completed' : 'imageEdited')}</strong></div><CodexImageGallery images={decoded.images.flatMap(image => image.preview === undefined ? [] : [{
+      attachment: image.preview,
+      thumbnailSrc: openAICodexThumbnailImageUrl(sessionId, String(image.preview.attachmentId)),
+    }])} load={loadPreview} align="start" labels={galleryLabels} />{decoded.images.some(image => image.previewStatus === 'unavailable') ? <span role="status" style={detail}>{t('imagePreviewUnavailable')}</span> : null}</>}
     side={<>
       <PromptPanel prompt={decoded.prompt} t={t} />
       <div style={actionRow}>

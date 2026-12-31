@@ -74,6 +74,11 @@ const standard = {
 
 afterEach(() => { cleanup(); vi.useRealTimers(); actionPrompt.mockClear(); actionCancel.mockClear(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
+/** Force the thumbnail request to fail so the fallback attachment loader runs. */
+function failThumbnail(name: string = image.name ?? en.image): void {
+  fireEvent.error(screen.getByRole('img', { name }))
+}
+
 describe('Codex image Tool view', () => {
   it.each(['native', 'ptc'])('downloads and continues an original-only %s result without reading a fake preview or regenerating', async mode => {
     const meta = { kind: 'codex-connect-images', schemaVersion: 3, prompt: 'A blue mug',
@@ -141,6 +146,7 @@ describe('Codex image Tool view', () => {
       kind: 'tool-result', seq: 2, time: 2, callId: 'call-1:ptc:1', callTime: 1, isError: false, content, subCalls: [],
       call: { name: 'codex_connect_image_generate', argsRaw: JSON.stringify({ prompt: 'A blue whale' }) },
     }} />)
+    failThumbnail()
     expect(screen.queryByText(en.unknownResult)).toBeNull()
     expect(screen.getByTestId('codex-image-gallery')).toBeTruthy()
     expect(screen.getByRole('button', { name: exact ? en.downloadOriginal : en.download })).toBeTruthy()
@@ -179,6 +185,7 @@ describe('Codex image Tool view', () => {
     const revokeObjectURL = vi.fn()
     vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
     const { unmount } = render(<CodexImageToolView {...standard} t={t} sessions={sessions} block={{ kind: 'tool-result', seq: 2, time: 2, callId: 'call-1', call: null, callTime: 1, content: [], isError: false, meta: { kind: 'codex-connect-images', prompt: 'draw a pixel', images: [image] }, subCalls: [] }} />)
+    failThumbnail()
     expect(screen.getByTestId('codex-image-gallery')).toBeTruthy()
     expect(screen.getByTestId('image-generation-layout').getAttribute('data-responsive-layout')).toBe('visual-prompt')
     expect(screen.getByText('draw a pixel')).toBeTruthy()
@@ -200,6 +207,7 @@ describe('Codex image Tool view', () => {
       kind: 'tool-result', seq: 2, time: 2, callId: 'call-1', call: null, callTime: 1, content: [], isError: false, subCalls: [],
       meta: { kind: 'codex-connect-images', schemaVersion: 1, prompt: 'draw a pixel', images: [{ original, preview: image }] },
     }} />)
+    failThumbnail()
     await waitFor(() => expect(readAttachment).toHaveBeenCalledWith(image))
   })
 
@@ -232,6 +240,7 @@ describe('Codex image Tool view', () => {
       },
       subCalls: [],
     }} />)
+    failThumbnail()
     await waitFor(() => { expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob)) })
     expect(screen.getByRole('button', { name: en.downloadOriginal })).toBeTruthy()
     expect(screen.getByRole('button', { name: en.downloadPreview })).toBeTruthy()
@@ -259,6 +268,7 @@ describe('Codex image Tool view', () => {
     const readAttachment = vi.fn(async () => read)
     const downloadSessions = { binding: vi.fn(() => ({ session: { readAttachment } })) } as unknown as ISessions
     render(<CodexImageToolView {...standard} t={t} sessions={downloadSessions} block={{ kind: 'tool-result', seq: 2, time: 2, callId: 'call-1', call: null, callTime: 1, content: [], isError: false, meta: { kind: 'codex-connect-images', prompt: 'two images', images: [first, second] }, subCalls: [] }} />)
+    failThumbnail(first.name ?? en.image)
     await waitFor(() => { expect(readAttachment).toHaveBeenCalled() })
     const buttons = screen.getAllByRole('button', { name: /^Download / })
     expect(buttons).toHaveLength(2)
@@ -284,6 +294,7 @@ describe('Codex image Tool view', () => {
     })
     const downloadSessions = { binding: vi.fn(() => ({ session: { readAttachment } })) } as unknown as ISessions
     render(<CodexImageToolView {...standard} t={t} sessions={downloadSessions} block={{ kind: 'tool-result', seq: 2, time: 2, callId: 'call-1', call: null, callTime: 1, content: [], isError: false, meta: { kind: 'codex-connect-images', prompt: 'retry this download', images: [image] }, subCalls: [] }} />)
+    failThumbnail()
     await waitFor(() => { expect(readAttachment).toHaveBeenCalled() })
     const download = screen.getByRole('button', { name: en.download })
     fireEvent.click(download)
@@ -301,6 +312,7 @@ describe('Codex image Tool view', () => {
     const readAttachment = vi.fn(async () => ({ ok: true as const, value: { attachment: image, data: new Uint8Array([1, 2, 3]) } }))
     const downloadSessions = { binding: vi.fn(() => ({ session: { readAttachment } })) } as unknown as ISessions
     render(<CodexImageToolView {...standard} t={t} sessions={downloadSessions} block={{ kind: 'tool-result', seq: 2, time: 2, callId: 'call-1', call: null, callTime: 1, content: [], isError: false, meta: { kind: 'codex-connect-images', prompt: 'blocked download', images: [image] }, subCalls: [] }} />)
+    failThumbnail()
     await waitFor(() => { expect(readAttachment).toHaveBeenCalled() })
 
     fireEvent.click(screen.getByRole('button', { name: en.download }))
@@ -433,6 +445,7 @@ describe('bounded original image recovery', () => {
     vi.stubGlobal('URL', { createObjectURL, revokeObjectURL: vi.fn() })
 
     render(<CodexImageToolView {...standard} t={t} sessions={rejectedSessions} block={originalBlock(original, preview)} />)
+    failThumbnail(preview.name ?? en.image)
 
     if (recovered) {
       await waitFor(() => expect(createObjectURL).toHaveBeenCalledWith(blob))
